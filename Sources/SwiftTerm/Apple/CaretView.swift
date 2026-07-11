@@ -22,9 +22,22 @@ extension CaretView {
         context.fill ([bounds])
         
         if !hasFocus {
-            context.setStrokeColor(bgColor)
-            context.setLineWidth(3)
-            context.stroke(bounds)
+            // Draw the unfocused variant of the selected style instead of
+            // always a hollow block: bar and underline keep their shape,
+            // block gets an outline.
+            switch style {
+            case .blinkBar, .steadyBar:
+                context.setFillColor(bgColor)
+                context.fill([CGRect (x: 0, y: 0, width: 2, height: bounds.height)])
+            case .blinkUnderline, .steadyUnderline:
+                context.setFillColor(bgColor)
+                context.fill([CGRect (x: 0, y: 0, width: bounds.width, height: 2)])
+            case .blinkBlock, .steadyBlock:
+                context.setStrokeColor(bgColor)
+                context.setLineWidth(2)
+                context.stroke(bounds.insetBy(dx: 1, dy: 1))
+            }
+            context.restoreGState()
             return
         }
         context.setFillColor(bgColor)

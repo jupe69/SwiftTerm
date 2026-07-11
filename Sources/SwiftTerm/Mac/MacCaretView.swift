@@ -65,13 +65,16 @@ class CaretView: NSView, CALayerDelegate {
         layer?.removeAllAnimations()
         self.layer?.opacity = 1
         if to {
-            let anim = CABasicAnimation.init(keyPath: #keyPath (CALayer.opacity))
-            anim.duration = 0.7
-            anim.autoreverses = true
+            // Hard on/off blink: fully visible for the first half of the
+            // cycle, invisible for the second. Discrete keyframes avoid the
+            // smooth opacity fade ("breathing") of an autoreversing
+            // CABasicAnimation.
+            let anim = CAKeyframeAnimation (keyPath: #keyPath (CALayer.opacity))
+            anim.values = [NSNumber (floatLiteral: 1), NSNumber (floatLiteral: 0)]
+            anim.keyTimes = [0, 0.5, 1]
+            anim.calculationMode = .discrete
+            anim.duration = 1.2
             anim.repeatCount = Float.infinity
-            anim.fromValue = NSNumber (floatLiteral: 1)
-            anim.toValue = NSNumber (floatLiteral: 0)
-            anim.timingFunction = CAMediaTimingFunction (name: .easeIn)
             layer?.add(anim, forKey: #keyPath (CALayer.opacity))
         }
     }
