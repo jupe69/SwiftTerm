@@ -923,8 +923,17 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         }
     }
     
+    /// Set by `mouseDown` when Option was held: the whole click/drag then
+    /// selects text instead of being reported to a program that turned on
+    /// mouse reporting (mc, vim, htop, tmux), like iTerm2 and Terminal.
+    var mouseReportingBypassed: Bool = false
+
+    /// Mouse reporting applies to this click unless Option bypassed it.
+    var reportsMouse: Bool { allowMouseReporting && !mouseReportingBypassed }
+
     public override func mouseDown(with event: NSEvent) {
-        if allowMouseReporting && terminal.mouseMode.sendButtonPress() {
+        mouseReportingBypassed = event.modifierFlags.contains(.option) && terminal.mouseMode != .off
+        if reportsMouse && terminal.mouseMode.sendButtonPress() {
             sharedMouseEvent(with: event)
             return
         }
@@ -968,10 +977,11 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
                 }
             }
         }
-        if allowMouseReporting && terminal.mouseMode.sendButtonRelease() {
+        if reportsMouse && terminal.mouseMode.sendButtonRelease() {
             sharedMouseEvent(with: event)
             return
         }
+        mouseReportingBypassed = false
         
         #if DEBUG
         // let hit = calculateMouseHit(with: event)
@@ -984,7 +994,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     public override func mouseDragged(with event: NSEvent) {
         let mouseHit = calculateMouseHit(with: event)
         let hit = mouseHit.grid
-        if allowMouseReporting {
+        if reportsMouse {
             if terminal.mouseMode.sendMotionEvent() {
                 let flags = encodeMouseEvent(with: event)
             
