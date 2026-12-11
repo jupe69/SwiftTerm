@@ -902,11 +902,20 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         return (Position(col: min (max (0, col), terminal.cols-1), row: row), toInt (point))
     }
     
+    /// `calculateMouseHit` returns a buffer row (it includes `yDisp`); the
+    /// selection's `row:` APIs and mouse reports to programs want the row on
+    /// screen. Mixing the two added `yDisp` twice, so once the terminal had
+    /// scrolled (output longer than the window) a drag selected lines far
+    /// below the pointer, off screen, and selecting seemed to stop working.
+    func screenRow (_ hit: Position) -> Int {
+        return hit.row - terminal.buffer.yDisp
+    }
+
     private func sharedMouseEvent (with event: NSEvent)
     {
         let hit = calculateMouseHit(with: event)
         let buttonFlags = encodeMouseEvent(with: event)
-        terminal.sendEvent(buttonFlags: buttonFlags, x: hit.grid.col, y: hit.grid.row, pixelX: hit.pixels.col, pixelY: hit.pixels.row)
+        terminal.sendEvent(buttonFlags: buttonFlags, x: hit.grid.col, y: screenRow(hit.grid), pixelX: hit.pixels.col, pixelY: hit.pixels.row)
     }
     
     private var autoScrollDelta = 0
@@ -944,18 +953,18 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         case 1:
             if selection.active == true {
                 if event.modifierFlags.contains(.shift) {
-                    selection.shiftExtend(row: hit.row, col: hit.col)
+                    selection.shiftExtend(row: screenRow(hit), col: hit.col)
                 } else {
                     selection.active = false
                 }
             }
         case 2:
-            selection.selectWordOrExpression(at: Position(col: hit.col, row: hit.row + terminal.buffer.yDisp), in: terminal.buffer)
+            selection.selectWordOrExpression(at: Position(col: hit.col, row: hit.row), in: terminal.buffer)
             
         default:
             // 3 and higher
             
-            selection.select(row: hit.row + terminal.buffer.yDisp)
+            selection.select(row: hit.row)
         }
         setNeedsDisplay(bounds)
     }
@@ -963,7 +972,10 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
     func getPayload (for event: NSEvent) -> Any?
     {
         let hit = calculateMouseHit(with: event).grid
-        let cd = terminal.buffer.lines [terminal.buffer.yDisp+hit.row][hit.col]
+        guard hit.row >= 0 && hit.row < terminal.buffer.lines.count else {
+            return nil
+        }
+        let cd = terminal.buffer.lines [hit.row][hit.col]
         return cd.getPayload()
     }
     
@@ -998,7 +1010,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             if terminal.mouseMode.sendMotionEvent() {
                 let flags = encodeMouseEvent(with: event)
             
-                terminal.sendMotion(buttonFlags: flags, x: hit.col, y: hit.row, pixelX: mouseHit.pixels.col, pixelY: mouseHit.pixels.row)
+                terminal.sendMotion(buttonFlags: flags, x: hit.col, y: screenRow(hit), pixelX: mouseHit.pixels.col, pixelY: mouseHit.pixels.row)
             
                 return
             }
@@ -1007,18 +1019,19 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
             }
         }
                 
+        let row = screenRow(hit)
         if selection.active {
-            selection.dragExtend(row: hit.row, col: hit.col)
+            selection.dragExtend(row: row, col: hit.col)
         } else {
-            selection.startSelection(row: hit.row, col: hit.col)
+            selection.startSelection(row: row, col: hit.col)
         }
         didSelectionDrag = true
         autoScrollDelta = 0
         if selection.active {
-            if hit.row <= 0 {
-                autoScrollDelta = calcScrollingVelocity(delta: hit.row * -1) * -1
-            } else if hit.row >= terminal.rows {
-                autoScrollDelta = calcScrollingVelocity(delta: hit.row - terminal.rows)
+            if row <= 0 {
+                autoScrollDelta = calcScrollingVelocity(delta: row * -1) * -1
+            } else if row >= terminal.rows {
+                autoScrollDelta = calcScrollingVelocity(delta: row - terminal.rows)
             }
         }
         setNeedsDisplay(bounds)
@@ -1098,7 +1111,7 @@ open class TerminalView: NSView, NSTextInputClient, NSUserInterfaceValidations, 
         
         if terminal.mouseMode.sendMotionEvent() {
             let flags = encodeMouseEvent(with: event, overwriteRelease: true)
-            terminal.sendMotion(buttonFlags: flags, x: hit.grid.col, y: hit.grid.row, pixelX: hit.pixels.col, pixelY: hit.pixels.row)
+            terminal.sendMotion(buttonFlags: flags, x: hit.grid.col, y: screenRow(hit.grid), pixelX: hit.pixels.col, pixelY: hit.pixels.row)
         }
     }
     

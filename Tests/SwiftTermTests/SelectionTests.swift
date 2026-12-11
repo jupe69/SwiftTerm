@@ -74,5 +74,35 @@ final class SelectionTests: XCTestCase, TerminalDelegate {
         view.scrollTo(row: 1)
         XCTAssertEqual(view.calculateMouseHit(at: CGPoint(x: 0, y: 10)).grid.row, 1)
     }
+
+    // Dragging in a terminal that has scrolled must select the lines under the
+    // pointer: the hit row already includes yDisp, so adding it again selected
+    // lines far below the pointer (off screen) and copying gave nothing.
+    func testDragSelectsUnderPointerWhenScrolled()
+    {
+        let view = TerminalView(frame: CGRect(origin: .zero, size: .init(width: 400, height: 200)))
+        let cell = view.cellDimension!
+        for i in 0..<60 {
+            view.terminal.feed (text: "line\(i)\r\n")
+        }
+        XCTAssertGreaterThan(view.terminal.buffer.yDisp, 0)
+
+        func event(_ type: NSEvent.EventType, row: Int, col: Int) -> NSEvent {
+            let point = CGPoint(x: (CGFloat(col) + 0.5) * cell.width,
+                                y: view.frame.height - (CGFloat(row) + 0.5) * cell.height)
+            return NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                      windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        // Drag across the first word of the top visible row
+        let topLine = view.terminal.buffer.yDisp
+        let expected = view.terminal.getText(start: Position(col: 0, row: topLine), end: Position(col: 4, row: topLine))
+        XCTAssertEqual(expected, "line")
+        view.mouseDown(with: event(.leftMouseDown, row: 0, col: 0))
+        view.mouseDragged(with: event(.leftMouseDragged, row: 0, col: 0))
+        view.mouseDragged(with: event(.leftMouseDragged, row: 0, col: 4))
+        view.mouseUp(with: event(.leftMouseUp, row: 0, col: 4))
+        XCTAssertEqual(view.selection.start.row, topLine)
+        XCTAssertEqual(view.selection.getSelectedText(), expected)
+    }
 #endif
 }
