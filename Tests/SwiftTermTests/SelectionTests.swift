@@ -39,6 +39,23 @@ final class SelectionTests: XCTestCase, TerminalDelegate {
 
     }
 
+    func testSelectedTextForwardAndBackward ()
+    {
+        let terminal = Terminal(delegate: self, options: TerminalOptions (cols: 20, rows: 5))
+        let selection = SelectionService(terminal: terminal)
+        terminal.feed (text: "hello world")
+
+        // Dragging left to right
+        selection.startSelection(row: 0, col: 0)
+        selection.dragExtend(row: 0, col: 5)
+        XCTAssertEqual(selection.getSelectedText(), "hello")
+
+        // Dragging right to left
+        selection.startSelection(row: 0, col: 11)
+        selection.dragExtend(row: 0, col: 6)
+        XCTAssertEqual(selection.getSelectedText(), "world")
+    }
+
 #if os(macOS)
     // Test only on macOS due to differences in how frames are handled on mac and iOS
     func testMouseHitCorrectWhenScrolled()
